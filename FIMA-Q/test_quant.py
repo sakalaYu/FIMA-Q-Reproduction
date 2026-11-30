@@ -297,6 +297,8 @@ def main(args):
         from utils.formal_budget import validate_plan
         formal_plan = json.loads(Path(args.formal_budget_plan).read_text(encoding='utf-8'))
         validate_plan(formal_plan, seed=args.seed, steps=cfg.recon_iters, k=cfg.k)
+        if formal_plan.get('sun397_dir') and formal_plan.get('coco_dir'):
+            raise ValueError('The formal budget plan must use one calibration source')
         if (cfg.optim_metric, cfg.dis_mode, cfg.optim_mode, cfg.drop_prob) != ('fisher_dplr', 'q', 'qdrop', 0.5):
             raise ValueError('Formal budget requires DPLR with q refresh and QDrop 0.5')
         if 'token_weight' in formal_plan or args.token_weight != 'none':
@@ -306,7 +308,8 @@ def main(args):
             if (args.token_weight == 'none' or type(token_smoke) is not bool
                     or spec != dict(mode=args.token_weight, cls_scale=args.token_weight_cls_scale,
                                     protocol=PROTOCOL, smoke=token_smoke)
-                    or formal_plan['variant'] != 'uniform' or formal_plan.get('sun397_dir')):
+                    or formal_plan['variant'] != 'uniform'
+                    or formal_plan.get('sun397_dir') or formal_plan.get('coco_dir')):
                 raise ValueError('Token weighting requires its matching uniform ImageNet DPLR plan')
     for name, value in vars(cfg).items():
         logging.info(f"{name}: {value}")
@@ -388,16 +391,35 @@ def main(args):
         from utils.lsvit_mr import load_mlp_reconstruction, screen_mlp_reconstruction
         if (cfg.w_bit, cfg.a_bit, cfg.calib_size, cfg.optim_size) != (3, 3, 128, 1024):
             raise ValueError('MR experiments use W3A3 and 128/1024 calibration images')
-        sun_root = formal_plan.get('sun397_dir') if args.formal_budget_plan else None
-        if sun_root:
-            from utils.formal_budget import sun397_loaders
+        external_root = (formal_plan.get('sun397_dir') or formal_plan.get('coco_dir')
+                         if args.formal_budget_plan else None)
+        if external_root:
+            from utils.formal_budget import external_calibration_loaders
+            source = 'coco_val2017' if formal_plan.get('coco_dir') else 'sun397'
+            sun_reference = formal_plan.get('sun397_reference')
+            if sun_reference:
+                if source != 'sun397' or formal_plan['variant'] != 'uniform':
+                    raise ValueError('Hybrid initialization requires the uniform SUN397 plan')
+                seed_all(args.seed)
+                imagenet_calib_loader = g.calib_loader(
+                    num=cfg.calib_size, batch_size=cfg.calib_batch_size, seed=args.seed)
+                initial_hashes = calibration_hashes(os.path.join(root_path, 'output.log'))
+                if initial_hashes != formal_plan['calibration_hashes'][:1]:
+                    raise RuntimeError('ImageNet initialization images differ from the in-domain reference')
             seed_all(args.seed)
-            mr_calib_loader, mr_optim_loader, batches, formal_probe, formal_calibration = sun397_loaders(
-                sun_root, g, args.seed, cfg)
+            mr_calib_loader, mr_optim_loader, batches, formal_probe, formal_calibration = external_calibration_loaders(
+                external_root, g, args.seed, cfg, source)
+            if sun_reference:
+                if (formal_calibration['tensor_sha256'] != sun_reference['reconstruction_sha256']
+                        or formal_probe['tensor_sha256'] != sun_reference['probe_sha256']):
+                    raise RuntimeError('SUN397 reconstruction images or probe differ from the uniform reference')
+                mr_calib_loader = imagenet_calib_loader
+                formal_calibration.update(initial_source='imagenet_train', initial_hashes=initial_hashes)
+                logging.info('Hybrid initialization: %d original ImageNet train images', cfg.calib_size)
             # Reuse the already trained MR weights and verify their original ImageNet provenance.
             mr_data_hashes = formal_plan['calibration_hashes'][1:]
-            logging.info('SUN397 calibration: %d images, tensor SHA256 %s; disjoint probe SHA256 %s',
-                         len(formal_calibration['paths']), formal_calibration['tensor_sha256'],
+            logging.info('%s calibration: %d images, tensor SHA256 %s; disjoint probe SHA256 %s',
+                         source, len(formal_calibration['paths']), formal_calibration['tensor_sha256'],
                          formal_probe['tensor_sha256'])
         else:
             if args.ls_mr != 'screen':
@@ -422,14 +444,14 @@ def main(args):
             from utils.formal_budget import fresh_probe_batches
             if mr_weights_sha != formal_plan['mr_weights_sha256'] or model_sha != formal_plan['fp_model_sha256']:
                 raise RuntimeError('Formal budget calibration or model fingerprint differs from the reference')
-            if not sun_root:
+            if not external_root:
                 formal_hashes = calibration_hashes(os.path.join(root_path, 'output.log'))
                 if formal_hashes != formal_plan['calibration_hashes']:
                     raise RuntimeError('ImageNet calibration hashes differ from the reference')
                 batches, formal_probe = fresh_probe_batches(g, Path(data_path).resolve(), args.seed, formal_hashes)
             elif (formal_plan['variant'] != 'uniform'
                   and formal_plan['uniform_formal_calibration'] != formal_calibration):
-                raise RuntimeError('SUN397 calibration differs from the uniform arm')
+                raise RuntimeError('External calibration differs from the uniform arm')
             formal_budget = dict(seed=args.seed, budgets=formal_plan['budgets'], probe_batches=batches)
             if token_smoke:
                 from utils.token_weight import SMOKE_STEPS

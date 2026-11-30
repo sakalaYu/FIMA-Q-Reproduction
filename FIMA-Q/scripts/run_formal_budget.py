@@ -21,6 +21,7 @@ from utils.formal_budget import BLOCKS, NOMINAL_STEPS, PILOT_STEPS, VARIANTS, ma
 SEED = 3408
 REFERENCE = ROOT / 'checkpoints/quant_result/20261111_194420_lsvit_mr_relu_seed3408_a4008f61fe80/method_result.json'
 IMAGENET_HISTORY = ROOT / 'checkpoints/formal_budget/seed3408_04e16a79461f/summary.json'
+SUN397_HISTORY = ROOT / 'checkpoints/formal_budget/seed3408_1265db1cae4a/summary.json'
 
 
 def read_json(path):
@@ -61,7 +62,7 @@ def build_plan(variant, common, uniform=None):
         plan.update(uniform_pilot_nmse={b: uniform['blocks'][b]['hard_nmse'] for b in BLOCKS},
                     uniform_calibrated_sha256=uniform['calibrated_sha256'],
                     uniform_probe_sha256=uniform['probe']['tensor_sha256'])
-        if common.get('sun397_dir'):
+        if common.get('sun397_dir') or common.get('coco_dir'):
             plan['uniform_formal_calibration'] = uniform['formal_calibration']
     plan['budgets'] = make_schedule(variant, plan.get('uniform_pilot_nmse'), SEED)
     return plan
@@ -112,6 +113,22 @@ def check_match(result, uniform):
         raise RuntimeError('Budget arms do not match calibration or probe fingerprints')
 
 
+def sun397_reference(common, dry_run):
+    history = read_json(SUN397_HISTORY)
+    original = history['identity']
+    tag = SUN397_HISTORY.parent.name.split('_', 1)[1]
+    uniform = completed(tag, build_plan('uniform', original))
+    if uniform is None or uniform['final']['top1'] != history['arms']['uniform']['top1']:
+        raise ValueError('Restore the original completed SUN397 uniform result and summary')
+    pair_keys = ('seed', 'dataset', 'sun397_dir', 'versions', 'fp_model_sha256',
+                 'mr_weights_sha256', 'calibration_hashes')
+    if not dry_run and any(common[key] != original[key] for key in pair_keys):
+        raise ValueError('Hybrid initialization requires the original SUN397 uniform environment and data paths')
+    return dict(tag=tag, top1=uniform['final']['top1'],
+                reconstruction_sha256=uniform['formal_calibration']['tensor_sha256'],
+                probe_sha256=uniform['probe']['tensor_sha256'])
+
+
 def summarize(folder, tag, common, history=None):
     uniform = history['uniform'] if history else completed(tag, build_plan('uniform', common))
     if uniform is None:
@@ -142,11 +159,22 @@ def summarize(folder, tag, common, history=None):
         print(f'Residual minus depth: {depth_delta:+.3f} pp', flush=True)
     target = folder / 'summary.json'
     folder.mkdir(parents=True, exist_ok=True)
-    required = {'uniform', 'residual', 'depth'} if common.get('sun397_dir') else set(VARIANTS)
+    comparisons = {}
+    if common.get('sun397_reference'):
+        required = {'uniform'}
+        initial_delta = rows['uniform']['top1'] - common['sun397_reference']['top1']
+        comparisons['hybrid_vs_sun397_uniform_pp'] = initial_delta
+        print(f'Hybrid minus SUN397 uniform: {initial_delta:+.3f} pp', flush=True)
+    elif common.get('coco_dir'):
+        required = {'uniform', 'residual'}
+    elif common.get('sun397_dir'):
+        required = {'uniform', 'residual', 'depth'}
+    else:
+        required = set(VARIANTS)
     write_json(target, dict(arms=rows, complete=required <= rows.keys(), residual_vs_shuffled_pp=residual_delta,
                             residual_vs_depth_pp=depth_delta, identity=common,
                             reused_history=str(IMAGENET_HISTORY) if history else None,
-                            uniform_calibrated_sha256=uniform['calibrated_sha256']))
+                            uniform_calibrated_sha256=uniform['calibrated_sha256'], **comparisons))
     print(f'Summary: {target}', flush=True)
 
 
@@ -154,12 +182,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--variant', choices=(*VARIANTS, 'summary'), required=True)
     parser.add_argument('--dataset', default='../imagenet_fimaq')
-    parser.add_argument('--sun397-dir', type=Path, help='Extracted SUN397 image tree for formal calibration only')
+    calibration = parser.add_mutually_exclusive_group()
+    calibration.add_argument('--sun397-dir', type=Path, help='Extracted SUN397 image tree for formal calibration only')
+    calibration.add_argument('--coco-dir', type=Path, help='Extracted COCO val2017 images for formal calibration only')
+    parser.add_argument('--imagenet-init', action='store_true',
+                        help='Use ImageNet training images only for grid initialization, keeping SUN397 reconstruction')
     parser.add_argument('--fp-checkpoint', type=Path)
     parser.add_argument('--gpu', default='0')
     parser.add_argument('--gpu-slots', type=int, choices=(1, 2, 3), default=1)
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
+    if args.imagenet_init and (args.sun397_dir is None or args.variant not in ('uniform', 'summary')):
+        parser.error('--imagenet-init requires --sun397-dir and --variant uniform or summary')
     reference = read_json(REFERENCE)
     if (reference['status'], reference['args']['seed'], reference['mr_variant'], reference['after']['top1']) != (
             'complete', SEED, 'relu', 67.492):
@@ -180,7 +214,15 @@ def main():
                   runner_sha256=digest(Path(__file__)), versions=versions)
     if args.sun397_dir is not None:
         common['sun397_dir'] = str(dataset_path(args.sun397_dir))
-    reuse_history = args.sun397_dir is None and args.variant in ('depth', 'summary')
+    if args.coco_dir is not None:
+        common['coco_dir'] = str(dataset_path(args.coco_dir))
+    if args.imagenet_init:
+        try:
+            common['sun397_reference'] = sun397_reference(common, args.dry_run)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+    external_dir = common.get('sun397_dir') or common.get('coco_dir')
+    reuse_history = external_dir is None and args.variant in ('depth', 'summary')
     if reuse_history:
         common['history'] = IMAGENET_HISTORY.parent.name
     tag = hashlib.sha256(json.dumps(common, sort_keys=True).encode()).hexdigest()[:12]
@@ -200,10 +242,11 @@ def main():
     if args.variant == 'summary':
         summarize(folder, tag, common, history)
         return
-    if not (data / 'val').is_dir() or (not args.sun397_dir and not (data / 'train').is_dir()):
+    needs_train = external_dir is None or args.imagenet_init
+    if not (data / 'val').is_dir() or (needs_train and not (data / 'train').is_dir()):
         parser.error(f'Missing the required ImageNet split(s) under {data}')
-    if args.sun397_dir and not Path(common['sun397_dir']).is_dir():
-        parser.error(f'SUN397 image directory missing: {common["sun397_dir"]}')
+    if external_dir is not None and not Path(external_dir).is_dir():
+        parser.error(f'Calibration image directory missing: {external_dir}')
     if not weights.is_file() or not (mr_dir / 'mr_screen.json').is_file():
         parser.error(f'Restore the original uniform MR weights and report in {mr_dir}')
     if digest(weights) != common['mr_weights_sha256']:

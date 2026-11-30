@@ -70,8 +70,8 @@ def fresh_probe_batches(generator, data_root, seed, original_hashes):
     return batches, dict(indices=indices, paths=names, tensor_sha256=digest.hexdigest())
 
 
-def sun397_loaders(root, generator, seed, cfg):
-    """Sample unlabeled SUN397 with a separate deterministic hard-probe split."""
+def external_calibration_loaders(root, generator, seed, cfg, source):
+    """Sample unlabeled calibration images and a separate hard-probe split."""
     import numpy as np
     import torch
     from torchvision.datasets.folder import default_loader, IMG_EXTENSIONS
@@ -80,7 +80,7 @@ def sun397_loaders(root, generator, seed, cfg):
     root = Path(root)
     files = sorted(path for path in root.rglob('*') if path.is_file() and path.suffix.lower() in IMG_EXTENSIONS)
     if len(files) < cfg.optim_size + PROBE_COUNT:
-        raise ValueError(f'Expected at least {cfg.optim_size + PROBE_COUNT} SUN397 images under {root}')
+        raise ValueError(f'Expected at least {cfg.optim_size + PROBE_COUNT} {source} images under {root}')
     ids = np.random.RandomState(seed).permutation(len(files))[:cfg.optim_size + PROBE_COUNT].tolist()
     train, probe = [], []
     train_names, probe_names = [], []
@@ -99,14 +99,14 @@ def sun397_loaders(root, generator, seed, cfg):
             probe.append(tensor)
         else:
             train_names.append(name)
-            train.append((tensor, 0))  # Labels are placeholders and never used for SUN calibration.
+            train.append((tensor, 0))  # Calibration and reconstruction do not use these labels.
     initial = torch.utils.data.DataLoader(CacheDataset(train[:cfg.calib_size]), batch_size=cfg.calib_batch_size,
                                          **generator.train_loader_kwargs)
     optim = torch.utils.data.DataLoader(CacheDataset(train), batch_size=cfg.optim_batch_size,
                                        **generator.train_loader_kwargs)
     batches = [torch.stack(probe[i:i + 8]) for i in range(0, len(probe), 8)]
     probe_meta = dict(paths=probe_names, tensor_sha256=probe_hash.hexdigest())
-    train_meta = dict(source='sun397', paths=train_names, initial_calibration_count=cfg.calib_size,
+    train_meta = dict(source=source, paths=train_names, initial_calibration_count=cfg.calib_size,
                       tensor_sha256=train_hash.hexdigest())
     return initial, optim, batches, probe_meta, train_meta
 
