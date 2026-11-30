@@ -161,11 +161,92 @@
           "probe_seconds": 0.9607843533158302
         }
       }
+    },
+    "depth": {
+      "path": "/root/autodl-tmp/FIMA-Q-Reproduction/FIMA-Q-sun397/checkpoints/quant_result/20261130_134427_formalbudget_depth_seed3408_1265db1cae4a/formal_budget_result.json",
+      "top1": 53.122,
+      "delta_vs_uniform_pp": -0.9720000000000013,
+      "transformer_updates": 120000,
+      "reconstruction_seconds": 5532.258340366185,
+      "blocks": {
+        "blocks.0": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.10727524482754583,
+          "probe_seconds": 0.8521695360541344
+        },
+        "blocks.1": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.20305402735282216,
+          "probe_seconds": 0.8270463570952415
+        },
+        "blocks.2": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.25304115898654866,
+          "probe_seconds": 0.7847479283809662
+        },
+        "blocks.3": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.2953909969122826,
+          "probe_seconds": 0.7043208852410316
+        },
+        "blocks.4": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.36831702672612077,
+          "probe_seconds": 0.7397100180387497
+        },
+        "blocks.5": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.5494643477961638,
+          "probe_seconds": 0.7856425419449806
+        },
+        "blocks.6": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.9063063970097095,
+          "probe_seconds": 0.8072147071361542
+        },
+        "blocks.7": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8962920376204156,
+          "probe_seconds": 0.8184192627668381
+        },
+        "blocks.8": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8346030320932661,
+          "probe_seconds": 0.8267892971634865
+        },
+        "blocks.9": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.7512076921847302,
+          "probe_seconds": 1.0087733715772629
+        },
+        "blocks.10": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.657213701474472,
+          "probe_seconds": 0.8860570192337036
+        },
+        "blocks.11": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.604432547403165,
+          "probe_seconds": 0.8886289000511169
+        }
+      }
     }
   },
-  "complete": false,
+  "complete": true,
   "residual_vs_shuffled_pp": null,
-  "residual_vs_depth_pp": null,
+  "residual_vs_depth_pp": -0.0020000000000024443,
   "identity": {
     "seed": 3408,
     "dataset": "/root/autodl-tmp/FIMA-Q-Reproduction/imagenet_fimaq",

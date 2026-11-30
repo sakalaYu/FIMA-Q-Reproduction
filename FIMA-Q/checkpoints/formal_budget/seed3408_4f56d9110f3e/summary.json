@@ -1,0 +1,199 @@
+{
+  "arms": {
+    "uniform": {
+      "path": "/root/autodl-tmp/FIMA-Q-Reproduction/FIMA-Q/checkpoints/quant_result/20261130_135414_formalbudget_uniform_seed3408_4f56d9110f3e/formal_budget_result.json",
+      "top1": 61.648,
+      "delta_vs_uniform_pp": 0.0,
+      "transformer_updates": 120000,
+      "reconstruction_seconds": 5503.513045422733,
+      "blocks": {
+        "blocks.0": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.10675095570276552,
+          "probe_seconds": 0.7494364455342293
+        },
+        "blocks.1": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.2014422753215706,
+          "probe_seconds": 0.6619569808244705
+        },
+        "blocks.2": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.25003848536251944,
+          "probe_seconds": 0.6676504090428352
+        },
+        "blocks.3": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.29624729907236086,
+          "probe_seconds": 0.7923123091459274
+        },
+        "blocks.4": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.3602724042644968,
+          "probe_seconds": 0.8348685428500175
+        },
+        "blocks.5": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.526545641699523,
+          "probe_seconds": 0.868898406624794
+        },
+        "blocks.6": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8459265611277342,
+          "probe_seconds": 0.8537403792142868
+        },
+        "blocks.7": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8432942045371056,
+          "probe_seconds": 0.9359240755438805
+        },
+        "blocks.8": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8064301964341453,
+          "probe_seconds": 0.8778304383158684
+        },
+        "blocks.9": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.7401706913177056,
+          "probe_seconds": 0.9876312613487244
+        },
+        "blocks.10": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.6344744080744332,
+          "probe_seconds": 0.8972527831792831
+        },
+        "blocks.11": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.6196907867848489,
+          "probe_seconds": 0.9075434431433678
+        }
+      }
+    },
+    "residual": {
+      "path": "/root/autodl-tmp/FIMA-Q-Reproduction/FIMA-Q/checkpoints/quant_result/20261130_153725_formalbudget_residual_seed3408_4f56d9110f3e/formal_budget_result.json",
+      "top1": 60.664,
+      "delta_vs_uniform_pp": -0.9840000000000018,
+      "transformer_updates": 120000,
+      "reconstruction_seconds": 5404.841210074723,
+      "blocks": {
+        "blocks.0": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.1066896855869252,
+          "probe_seconds": 0.6102512925863266
+        },
+        "blocks.1": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.20623651190365078,
+          "probe_seconds": 0.6091561987996101
+        },
+        "blocks.2": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.25683713444928874,
+          "probe_seconds": 0.6582700461149216
+        },
+        "blocks.3": {
+          "steps": 7000,
+          "probe_step": 1000,
+          "hard_nmse": 0.3038891116291428,
+          "probe_seconds": 0.6669788733124733
+        },
+        "blocks.4": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.3680867902189189,
+          "probe_seconds": 0.6851979196071625
+        },
+        "blocks.5": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.5258016929021461,
+          "probe_seconds": 0.5551844090223312
+        },
+        "blocks.6": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8181377867438965,
+          "probe_seconds": 0.7548977583646774
+        },
+        "blocks.7": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.8234347488511866,
+          "probe_seconds": 0.7917876541614532
+        },
+        "blocks.8": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.7849866445214096,
+          "probe_seconds": 1.05551777780056
+        },
+        "blocks.9": {
+          "steps": 13000,
+          "probe_step": 1000,
+          "hard_nmse": 0.7215034535612678,
+          "probe_seconds": 0.8237079381942749
+        },
+        "blocks.10": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.6269703473726097,
+          "probe_seconds": 0.971540205180645
+        },
+        "blocks.11": {
+          "steps": 10000,
+          "probe_step": 1000,
+          "hard_nmse": 0.6144511340977727,
+          "probe_seconds": 1.0132867321372032
+        }
+      }
+    }
+  },
+  "complete": true,
+  "residual_vs_shuffled_pp": null,
+  "residual_vs_depth_pp": null,
+  "identity": {
+    "seed": 3408,
+    "dataset": "/root/autodl-tmp/FIMA-Q-Reproduction/imagenet_fimaq",
+    "fp_checkpoint": null,
+    "fp_model_sha256": "a78205f203d9299dd770d74b9f4273895a7d2a22260593bdbe7908e4e513463c",
+    "mr_weights_sha256": "575fe9b21bc14229455e84bf38e35136b68d8c3f440ed2fa80c75c85317e6313",
+    "calibration_hashes": [
+      [
+        "128",
+        "15db8a3d8c5cd54ee531b7dc5f16d625984989f59cb52f9f64449c018db560da",
+        "717544d885dc5a60613fcf804ce93b1ffbc1baa16f72e0a22160e3125528bc38"
+      ],
+      [
+        "1024",
+        "e4e3f878bb1a4544baa55cd13440283a5518294f7dc88d18a31200d5de0c9a04",
+        "a549d62a2762d7f187ba50e270d7e1750936699a5d43a1ce2162a60afaf6a6bb"
+      ]
+    ],
+    "code_sha256": "c51154151a11acc3a2a6ca8c32f7b4839fa17c36b13166641c46beacd1f59c88",
+    "runner_sha256": "53156c9a1536ff837876fe8107f5c7fe1c56ae7e54b9ef72ed63e35f1eacf8e0",
+    "versions": {
+      "torch": "2.2.2+cu121",
+      "torchvision": "0.17.2+cu121",
+      "timm": "0.9.2",
+      "numpy": "1.26.4"
+    },
+    "coco_dir": "/root/autodl-tmp/val2017"
+  },
+  "reused_history": null,
+  "uniform_calibrated_sha256": "00d8640b566fa35b088761dded3c57f9e044ccf562211d697836d6ab0866b7f6"
+}
