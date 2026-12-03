@@ -110,6 +110,7 @@ class BlockReconstructor(QuantCalibrator):
         self.ls_mix_results = []
         self.formal_budget = formal_budget
         self.formal_budget_results = {}
+        self.interval_kd_results = {}
         self.token_weight_mode = token_weight_mode
         self.token_weight_cls_scale = token_weight_cls_scale
         self.token_weight_results = {}
@@ -402,6 +403,12 @@ class BlockReconstructor(QuantCalibrator):
                                  batch_size: int = 32, iters: int = 20000, weight: float = 0.01,
                                  b_range: tuple = (20, 2), warmup: float = 0.2, lr: float = 4e-5, p: float = 2.0,
                                  quant_act = False, mode = 'qdrop', drop_prob: float = 1.0):
+        interval_kd = None
+        if self.formal_budget and name in self.formal_budget['budgets']:
+            spec = self.formal_budget.get('interval_kd')
+            if spec:
+                from utils.interval_kd import IntervalKD
+                interval_kd = IntervalKD(self.model, block, name, device, spec, self.formal_budget['seed'])
         probe = None
         if self.probe_kd_options and name.startswith('blocks.'):
             from utils.semantic_probe_kd import SemanticProbeKD
@@ -450,7 +457,8 @@ class BlockReconstructor(QuantCalibrator):
         budget_probe = self.formal_budget and name in self.formal_budget['budgets']
         if budget_probe:
             from utils.formal_budget import PILOT_STEPS, hard_probe_nmse
-        smoke = self.formal_budget and self.formal_budget.get('token_smoke_steps')
+        smoke = self.formal_budget and (
+            self.formal_budget.get('token_smoke_steps') or self.formal_budget.get('interval_smoke_steps'))
         for it in range(smoke or iters):
             if budget_probe and it == PILOT_STEPS:
                 started = time.perf_counter()
@@ -562,10 +570,23 @@ class BlockReconstructor(QuantCalibrator):
                 if smoke and not bool(torch.isfinite(err)):
                     raise RuntimeError(f'Non-finite reconstruction loss in smoke test: {name}, step {it + 1}')
                 err.backward()
+            if interval_kd is not None:
+                kd_loss = interval_kd.loss(it + 1)
+                if kd_loss is not None:
+                    if smoke:
+                        from utils.interval_kd import check_gradients
+                        if not torch.isfinite(kd_loss):
+                            raise RuntimeError(f'Non-finite KD loss in smoke test: {name}')
+                        check_gradients(kd_loss, (w_params, a_params))
+                    kd_loss.backward()
             w_optimizer.step()
             if quant_act:
                 a_optimizer.step()
                 a_scheduler.step()
+        if interval_kd is not None:
+            report = interval_kd.report()
+            self.interval_kd_results[name] = report
+            logging.info('KD %s %s result: %s', interval_kd.mode, name, report)
         if probe is not None:
             report = dict(block=name, **probe.report())
             self.probe_kd_results.append(report)
@@ -643,7 +664,9 @@ class BlockReconstructor(QuantCalibrator):
                 logging.info('QK post-round result: %s', json.dumps(result, sort_keys=True))
             self.quanted_blocks.append(name)
             logging.info('finished reconstructing {}.'.format(name))
-            if self.formal_budget and self.formal_budget.get('token_smoke_steps') and name == 'blocks.0':
+            if (self.formal_budget and name == 'blocks.0'
+                    and (self.formal_budget.get('token_smoke_steps')
+                         or self.formal_budget.get('interval_smoke_steps'))):
                 return
         for name, module in self.model.named_modules():
             if hasattr(module, 'mode'):

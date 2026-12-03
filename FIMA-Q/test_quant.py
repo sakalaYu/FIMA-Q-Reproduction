@@ -293,6 +293,7 @@ def main(args):
     if args.method_adaptation == 'lsvit':
         cfg.optim_metric = 'lsvit'
     token_smoke = False
+    interval_spec = None
     if args.formal_budget_plan:
         from utils.formal_budget import validate_plan
         formal_plan = json.loads(Path(args.formal_budget_plan).read_text(encoding='utf-8'))
@@ -311,6 +312,23 @@ def main(args):
                     or formal_plan['variant'] != 'uniform'
                     or formal_plan.get('sun397_dir') or formal_plan.get('coco_dir')):
                 raise ValueError('Token weighting requires its matching uniform ImageNet DPLR plan')
+        interval_spec = formal_plan.get('interval_kd')
+        if interval_spec is not None:
+            from utils.interval_kd import MODES, PROTOCOL
+            mode = interval_spec.get('mode')
+            smoke = interval_spec.get('smoke')
+            diagnostic = mode == 'diagnose'
+            if (mode not in (*MODES, 'diagnose') or interval_spec.get('protocol') != PROTOCOL
+                    or type(smoke) is not bool or (diagnostic and smoke)
+                    or formal_plan['variant'] != 'uniform' or not formal_plan.get('sun397_dir')
+                    or formal_plan.get('sun397_reference') or args.token_weight != 'none'
+                    or args.model != 'vit_small' or args.ls_mr != 'relu'
+                    or not args.headwise_hadamard or args.headwise_mode != 'all'
+                    or (args.optimize, args.calibrate) != (not diagnostic, not diagnostic)
+                    or args.skip_final_validation != (diagnostic or smoke)):
+                raise ValueError('Interval KD requires the locked uniform SUN397 DPLR experiment')
+            if diagnostic and not interval_spec.get('checkpoint'):
+                raise ValueError('Diagnostic requires the original completed SUN397 uniform checkpoint')
     for name, value in vars(cfg).items():
         logging.info(f"{name}: {value}")
         
@@ -342,6 +360,8 @@ def main(args):
     logging.info('Building model ...')
     if args.fp_checkpoint:
         model = timm.create_model(model_zoo[args.model], checkpoint_path=args.fp_checkpoint)
+    elif interval_spec:
+        model = timm.create_model(model_zoo[args.model], pretrained=True)
     else:
         try:
             model = timm.create_model(model_zoo[args.model], checkpoint_path='./checkpoints/vit_raw/{}.bin'.format(model_zoo[args.model]))
@@ -449,14 +469,36 @@ def main(args):
                 if formal_hashes != formal_plan['calibration_hashes']:
                     raise RuntimeError('ImageNet calibration hashes differ from the reference')
                 batches, formal_probe = fresh_probe_batches(g, Path(data_path).resolve(), args.seed, formal_hashes)
-            elif (formal_plan['variant'] != 'uniform'
+            elif ('uniform_formal_calibration' in formal_plan
                   and formal_plan['uniform_formal_calibration'] != formal_calibration):
                 raise RuntimeError('External calibration differs from the uniform arm')
             formal_budget = dict(seed=args.seed, budgets=formal_plan['budgets'], probe_batches=batches)
             if token_smoke:
                 from utils.token_weight import SMOKE_STEPS
                 formal_budget['token_smoke_steps'] = SMOKE_STEPS
+            if interval_spec:
+                formal_budget['interval_kd'] = interval_spec
+                if interval_spec['smoke']:
+                    from utils.interval_kd import SMOKE_STEPS
+                    formal_budget['interval_smoke_steps'] = SMOKE_STEPS
         seed_all(args.seed)
+
+    if interval_spec and interval_spec['mode'] == 'diagnose':
+        from scripts.endpoint_diagnosis_impl import restore_quantized_state
+        from utils.interval_kd import diagnose
+        from utils.lsvit_pair import write_json
+
+        if formal_probe['tensor_sha256'] != formal_plan['uniform_probe_sha256']:
+            raise RuntimeError('SUN397 diagnostic holdout differs from the baseline')
+        student = wrap_modules_in_net(copy.deepcopy(model).cpu(), cfg, reparam=False)
+        state = torch.load(interval_spec['checkpoint'], map_location='cpu', weights_only=True)
+        student = restore_quantized_state(student, state).to(device)
+        rows = diagnose(model, student, batches, device)
+        write_json(Path(root_path) / 'interval_diagnosis.json', dict(
+            status='complete', plan=formal_plan, probe=formal_probe, blocks=rows))
+        for name, splits in rows.items():
+            logging.info('KD diagnostic %s: %s', name, splits)
+        return
     
     logging.info('Building validation dataloader ...')
     val_loader = g.val_loader()
@@ -573,6 +615,17 @@ def main(args):
                 calibrated_sha256=calibrated_sha, token_weight_blocks=rows,
                 reconstruction_seconds=reconstruction_seconds))
             logging.info('Token smoke passed for %s', args.token_weight)
+            return
+        if interval_spec and interval_spec['smoke']:
+            from utils.lsvit_pair import write_json
+
+            rows = block_reconstructor.interval_kd_results
+            if set(rows) != {'blocks.0'} or rows['blocks.0']['calls'] != 1:
+                raise RuntimeError('Interval KD smoke did not exercise the first ViT block')
+            write_json(Path(root_path) / 'interval_smoke_result.json', dict(
+                status='complete', plan=formal_plan, cfg=vars(cfg), probe=formal_probe,
+                formal_calibration=formal_calibration, calibrated_sha256=calibrated_sha, blocks=rows))
+            logging.info('KD smoke passed for %s', interval_spec['mode'])
             return
         logging.info("{} - {} guided block reconstruction finished.".format(get_cur_time(), cfg.optim_metric))
         if qk_options:
@@ -696,6 +749,7 @@ def main(args):
             **({'formal_calibration': formal_calibration} if formal_calibration is not None else {}),
             **({'token_weight_blocks': block_reconstructor.token_weight_results}
                if args.token_weight != 'none' else {}),
+            **({'interval_kd_blocks': block_reconstructor.interval_kd_results} if interval_spec else {}),
             reconstruction_seconds=reconstruction_seconds))
     if args.endpoint_task != 'none':
         endpoint_result['status'] = 'smoke_complete' if args.skip_final_validation else 'complete'
