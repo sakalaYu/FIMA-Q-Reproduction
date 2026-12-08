@@ -20,12 +20,12 @@ def validate_lsvit_control(args):
         screen = mr == 'screen'
         needs_directory = mr in ('screen', 'relu')
         if (pair or args.model != 'vit_small' or not args.calibrate or args.load_optimize_checkpoint
-                or not args.expected_fp_model_sha256 or not args.headwise_hadamard or args.headwise_mode != 'all'
+                or not args.expected_fp_model_sha256 or args.headwise_mode != 'all'
                 or args.qk_joint_variant != 'none' or args.ls_mr_steps < 1
                 or bool(args.ls_mr_dir) != needs_directory or args.optimize == screen
                 or args.skip_final_validation != screen or (screen and args.method_adaptation != 'none')
-                or (not screen and not formal_budget and (args.method_adaptation != 'lsvit' or control != 'fixed'))):
-            raise ValueError('MR requires fresh ViT-S with full Hadamard and a supported reconstruction protocol')
+                or (not screen and not formal_budget and (args.method_adaptation != 'lsvit' or control != ('fixed' if args.headwise_hadamard else 'plain')))):
+            raise ValueError('MR requires fresh ViT-S with matching plain/fixed LS and a supported reconstruction protocol')
     if pair:
         prepare = (args.method_adaptation == 'none' and args.calibrate and not args.optimize
                    and not args.load_optimize_checkpoint and not args.load_calibrate_checkpoint)

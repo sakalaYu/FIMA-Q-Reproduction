@@ -167,7 +167,7 @@ def get_args_parser():
     parser.add_argument('--ls-mr', choices=('none', 'screen', 'gelu', 'relu'), default='none')
     parser.add_argument('--ls-mr-dir', help='MLP reconstruction output or input directory')
     parser.add_argument('--ls-mr-steps', type=int, default=3000)
-    parser.add_argument('--ls-mr-budget', choices=('uniform', 'residual', 'shuffled', 'gain-uniform', 'gain'),
+    parser.add_argument('--ls-mr-budget', choices=('uniform', 'residual', 'shuffled', 'depth', 'gain-uniform', 'gain'),
                         default='uniform')
     parser.add_argument('--formal-budget-plan', help='Locked DPLR step assignment from run_formal_budget.py')
     parser.add_argument('--token-weight', choices=('none', 'cls', 'gradient'), default='none',
@@ -453,13 +453,15 @@ def main(args):
         if args.ls_mr == 'screen':
             report = screen_mlp_reconstruction(model, mr_optim_loader, args.ls_mr_dir, device,
                                                args.ls_mr_steps, args.seed, model_sha, mr_data_hashes,
-                                               budget=args.ls_mr_budget, cfg=cfg)
+                                               budget=args.ls_mr_budget, cfg=cfg,
+                                               rotation='fixed' if args.headwise_hadamard else 'none')
             logging.info('MR holdout FP top-1 agreement: %.3f%%; mean A3 NMSE GELU %.6g / ReLU %.6g',
                          100 * report['fp_top1_agreement'], report['mean_gelu_a3_nmse'], report['mean_relu_a3_nmse'])
             return
         if args.ls_mr == 'relu':
             mr_weights_sha = load_mlp_reconstruction(model, args.ls_mr_dir, args.seed, args.ls_mr_steps,
-                                                    model_sha, mr_data_hashes, budget=args.ls_mr_budget)
+                                                    model_sha, mr_data_hashes, budget=args.ls_mr_budget,
+                                                    rotation='fixed' if args.headwise_hadamard else 'none')
         if args.formal_budget_plan:
             from utils.formal_budget import fresh_probe_batches
             if mr_weights_sha != formal_plan['mr_weights_sha256'] or model_sha != formal_plan['fp_model_sha256']:

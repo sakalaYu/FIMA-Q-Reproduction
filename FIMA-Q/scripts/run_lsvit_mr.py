@@ -12,7 +12,7 @@ import subprocess
 import run_lsvit_controls as controls
 
 
-BUDGETS = ('uniform', 'residual', 'shuffled')
+BUDGETS = ('uniform', 'residual', 'shuffled', 'depth')
 GAIN_BUDGETS = ('gain-uniform', 'gain')
 
 
@@ -23,6 +23,8 @@ def get_parser():
     parser.add_argument('--dataset', default='../imagenet_fimaq')
     parser.add_argument('--fp-checkpoint', type=Path)
     parser.add_argument('--seed', type=int, default=3407)
+    parser.add_argument('--rotation', choices=('fixed', 'none'), default='fixed',
+                        help='fixed head-wise Hadamard or no rotation')
     parser.add_argument('--mr-steps', type=int, default=3000)
     parser.add_argument('--budget', choices=BUDGETS + GAIN_BUDGETS, default='uniform')
     parser.add_argument('--reference-budget-summary', type=Path,
@@ -41,7 +43,7 @@ def short_digest(value):
 
 
 def command(args, variant, directory):
-    cmd = controls.command('fixed', args)
+    cmd = controls.command('plain' if args.rotation == 'none' else 'fixed', args)
     cmd += ['--ls-mr', variant, '--ls-mr-steps', str(args.mr_steps)]
     if variant in ('screen', 'relu'):
         cmd += ['--ls-mr-dir', str(directory), '--ls-mr-budget', args.budget]
@@ -64,6 +66,8 @@ def read_screen(directory, args):
             expected_steps = [2500] * 4 + [3000] * 4 + [3500] * 4
         else:
             expected_steps = [2000] * 4 + [3000] * 4 + [4000] * 4
+        if args.budget == 'depth' and [b['steps'] for b in blocks] != [2000] * 4 + [3000] * 4 + [4000] * 4:
+            return None
         if args.budget in GAIN_BUDGETS:
             if (not result['pilot_sha256'] or (result['early_step'], result['pilot_step'], result['cosine_steps'])
                     != (2000, 2500, 3500) or result['probe_images'] != (32 if args.budget == 'gain' else 0)):
@@ -75,7 +79,7 @@ def read_screen(directory, args):
                 order = sorted(range(12), key=lambda i: (scores[i], i))
                 if [blocks[i]['steps'] for i in order] != expected_steps:
                     return None
-        if (result['status'] == 'complete' and result['seed'] == args.seed and result['steps'] == args.mr_steps
+        if (result.get('rotation', 'fixed') == args.rotation and result['status'] == 'complete' and result['seed'] == args.seed and result['steps'] == args.mr_steps
                 and [b['block'] for b in blocks] == [f'blocks.{i}' for i in range(12)]
                 and sorted(b['steps'] for b in blocks) == expected_steps
                 and result['budget'] == args.budget and result['total_mr_steps'] == sum(expected_steps)):
@@ -187,7 +191,7 @@ def reference_records(args):
         path = controls.ROOT / 'checkpoints/quant_result' / Path(row['path']).parent.name / 'method_result.json'
         result = json.loads(path.read_text(encoding='utf-8'))
         launch = result['launch']
-        if launch.get('control') != 'fixed' or not controls.valid_result(result, launch):
+        if launch.get('control') != ('plain' if args.rotation == 'none' else 'fixed') or not controls.valid_result(result, launch):
             raise ValueError(f'{path}: reference is not a completed fixed-Hadamard LS run')
         command = launch['command']
         directory = args.reference_budget_summary.parent.parent / Path(command[command.index('--ls-mr-dir') + 1]).name
@@ -223,7 +227,7 @@ def summarize_budgets(args, base, gain=False):
         target = directory / ('mr_gain_summary.json' if gain else 'mr_budget_summary.json')
     for row, _ in records.values():
         print(f'{row["budget"]}: Top-1 {row["metrics"]["top1"]:.3f}%', flush=True)
-    required = budgets if args.reference_budget_summary else budgets[:2]
+    required = budgets[:3] if args.reference_budget_summary else budgets[:2]
     if any(budget not in records for budget in required):
         print('Budget comparison is incomplete', flush=True)
         return
@@ -245,6 +249,9 @@ def summarize_budgets(args, base, gain=False):
         summary['shuffled_minus_uniform_pp'] = shuffled['metrics']['top1'] - uniform['metrics']['top1']
         print(f'Residual minus shuffled Top-1: {residual_minus_shuffled:+.3f} pp', flush=True)
         print(f'Shuffled minus uniform Top-1: {summary["shuffled_minus_uniform_pp"]:+.3f} pp', flush=True)
+    if 'depth' in records:
+        summary['depth_minus_uniform_pp'] = records['depth'][0]['metrics']['top1'] - uniform['metrics']['top1']
+        summary['residual_minus_depth_pp'] = adaptive['metrics']['top1'] - records['depth'][0]['metrics']['top1']
     if not args.dry_run:
         temporary = target.with_suffix(f'.{os.getpid()}.tmp')
         temporary.write_text(json.dumps(summary, indent=2), encoding='utf-8')
@@ -263,7 +270,7 @@ def main():
         parser.error('Use a staged budget with screen or relu, and budget-summary for comparison')
     if args.reference_budget_summary and args.variant != 'budget-summary':
         parser.error('--reference-budget-summary requires --variant budget-summary')
-    base = controls.identity('fixed', args)
+    base = controls.identity('plain' if args.rotation == 'none' else 'fixed', args)
     base['mr_runner_sha256'] = hashlib.sha256(Path(__file__).read_text(encoding='utf-8').encode()).hexdigest()
     if args.variant in ('budget-summary', 'gain-summary'):
         try:

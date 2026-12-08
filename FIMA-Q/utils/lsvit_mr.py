@@ -168,6 +168,8 @@ def fit_with_residual_budget(model, loader, device, seed, holdout, budget_policy
 
     ranked_budgets = residual_budgets([pilot[-1] for pilot in pilots])
     budgets = ranked_budgets
+    if budget_policy == 'depth':
+        budgets = [2000] * 4 + [3000] * 4 + [4000] * 4
     if budget_policy == 'shuffled':
         budgets = sorted(ranked_budgets)
         Random(seed).shuffle(budgets)
@@ -221,7 +223,7 @@ def holdout_logits(model, dataset, holdout, device, batch_size=16):
 
 
 def screen_mlp_reconstruction(model, loader, directory, device, steps, seed, model_sha, hashes,
-                              budget='uniform', cfg=None):
+                              budget='uniform', cfg=None, rotation='fixed'):
     started = time.perf_counter()
     holdout = 128
     count = len(loader.dataset)
@@ -234,7 +236,7 @@ def screen_mlp_reconstruction(model, loader, directory, device, steps, seed, mod
         if steps != 3000:
             raise ValueError('MR gain allocation requires a 36,000-step budget')
         states, reports, extra = fit_with_gain_budget(model, loader, device, seed, holdout, cfg, original, budget)
-    elif budget in ('residual', 'shuffled'):
+    elif budget in ('residual', 'shuffled', 'depth'):
         if steps != 3000 or len(model.blocks) != 12:
             raise ValueError('Staged MR requires 12 blocks and a 36,000-step budget')
         states, reports = fit_with_residual_budget(model, loader, device, seed, holdout, budget)
@@ -250,7 +252,7 @@ def screen_mlp_reconstruction(model, loader, directory, device, steps, seed, mod
             del inputs, targets, student
     apply_mlp_states(model, states)
     relu = holdout_logits(model, loader.dataset, holdout, device)
-    report = dict(seed=seed, fp_model_sha256=model_sha, data_hashes=hashes, steps=steps,
+    report = dict(seed=seed, rotation=rotation, fp_model_sha256=model_sha, data_hashes=hashes, steps=steps,
                   budget=budget, total_mr_steps=sum(r['steps'] for r in reports),
                   train_images=count - holdout, holdout_images=holdout, blocks=reports,
                   fp_top1_agreement=float((relu.argmax(-1) == original.argmax(-1)).float().mean()),
@@ -271,11 +273,11 @@ def screen_mlp_reconstruction(model, loader, directory, device, steps, seed, mod
     return report
 
 
-def load_mlp_reconstruction(model, directory, seed, steps, model_sha, hashes, budget='uniform'):
+def load_mlp_reconstruction(model, directory, seed, steps, model_sha, hashes, budget='uniform', rotation='fixed'):
     directory = Path(directory)
     report = json.loads((directory / 'mr_screen.json').read_text(encoding='utf-8'))
     weights = directory / 'relu_mlp.pth'
-    if (report['status'] != 'complete' or report['seed'] != seed or report['steps'] != steps
+    if (report.get('rotation', 'fixed') != rotation or report['status'] != 'complete' or report['seed'] != seed or report['steps'] != steps
             or report.get('budget', 'uniform') != budget
             or report.get('total_mr_steps', steps * len(model.blocks)) != steps * len(model.blocks)
             or report['fp_model_sha256'] != model_sha or report['data_hashes'] != hashes

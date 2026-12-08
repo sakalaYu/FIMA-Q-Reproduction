@@ -1,0 +1,8 @@
+{
+  "FIMA-Q/test_quant.py": "83cbdde684f23e7abe445a56a4897188964b625423b2806895cde3436fea6d36",
+  "FIMA-Q/scripts/run_lsvit_mr.py": "f9250dac91448193adfaef91f90085e1cd2179f846708244ac12029e4c57291c",
+  "FIMA-Q/utils/lsvit_mr.py": "4261330dbcdb75380437db5c0e46fe1074cf8b1be0fd05fb87a7447d19da237b",
+  "FIMA-Q/utils/lsvit_protocol.py": "53b507ddd29a9c0a60a989db527e76933e9ab54b8dffb5327eb9dab423de0d84",
+  "FIMA-Q/tests/test_mr_ablations.py": "3e2c2d60b5145101b1ca51c84b42d32ecb59924b0aa215b2fa55bbfdfaea00e5",
+  "FIMA-Q/MR_ABLATIONS_20261208.md": "e859a27dfe0547941d19b76b0fc8ea17cae49d86e9816aa7da43d2d634c19cac"
+}
